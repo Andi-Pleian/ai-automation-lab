@@ -49,6 +49,7 @@
       ],
       "id": "88376f01-11b2-4d32-9667-05e57d6e93bd",
       "name": "Analyze document",
+      "retryOnFail": true,
       "credentials": {
         "googlePalmApi": {
           "id": "nFgh7m4biKN0U3Xc",
@@ -279,7 +280,7 @@
     "executionOrder": "v1",
     "binaryMode": "separate"
   },
-  "versionId": "b5b8898c-d3eb-435c-897c-f94304575df4",
+  "versionId": "b8a11ad7-8df5-42d6-a2d3-d80bae85be40",
   "meta": {
     "templateCredsSetupCompleted": true,
     "instanceId": "780c139581b34fd35838fcd333b7c1a0b6a444ef49fa22cb8437df60259dd428"

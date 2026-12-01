@@ -1,5 +1,5 @@
 {
-  "name": "My workflow 3",
+  "name": "01_pdf_extractor",
   "nodes": [
     {
       "parameters": {},

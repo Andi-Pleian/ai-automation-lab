@@ -1,0 +1,6 @@
+﻿.env
+input_docs/*
+output_data/*
+!input_docs/.gitkeep
+!output_data/.gitkeep
+private/

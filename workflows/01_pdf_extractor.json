@@ -1,0 +1,290 @@
+{
+  "name": "My workflow 3",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -448,
+        -32
+      ],
+      "id": "c94305e7-6dbf-4589-9df5-bbd94d834bd0",
+      "name": "When clicking ‘Execute workflow’"
+    },
+    {
+      "parameters": {
+        "fileSelector": "/files/input/*.pdf",
+        "options": {
+          "dataPropertyName": "data"
+        }
+      },
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1.1,
+      "position": [
+        -224,
+        -32
+      ],
+      "id": "5975029a-ac26-4a29-84aa-45a0aa3eb8f6",
+      "name": "Read/Write Files from Disk"
+    },
+    {
+      "parameters": {
+        "resource": "document",
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-3.5-flash-lite",
+          "mode": "list",
+          "cachedResultName": "Gemini 3.5 Flash Lite"
+        },
+        "text": "You are a precision business document extraction engine.\nAnalyze the attached document and extract key fields STRICTLY as valid JSON, with no markdown code fences and no extra commentary.\n\nReturn this exact schema:\n{\n  \"document_type\": \"invoice | insurance_policy | contract | transport_order | other\",\n  \"issuer\": \"Name of the issuing company\",\n  \"document_number\": \"Document number/series or null\",\n  \"issue_date\": \"YYYY-MM-DD or null\",\n  \"expiration_date\": \"YYYY-MM-DD or null (validity end date or payment due date)\",\n  \"total_amount\": 0.00,\n  \"currency\": \"RON | EUR | USD | null\",\n  \"short_summary\": \"One concise sentence describing the document\"\n}\n\nRules:\n- If a date or value is not explicitly present, return null.\n- Never hallucinate or guess missing numbers.",
+        "inputType": "binary",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        -32
+      ],
+      "id": "88376f01-11b2-4d32-9667-05e57d6e93bd",
+      "name": "Analyze document",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "nFgh7m4biKN0U3Xc",
+          "name": "Google Gemini(PaLM) Api account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const results = [];\n\nfor (const item of $input.all()) {\n  // extract raw string from Gemini's output structure\n  let raw = item.json.text\n    ?? item.json.content?.parts?.[0]?.text\n    ?? item.json;\n\n  // if raw is a string, clean markdown fences and parse\n  let parsed = raw;\n  while (typeof parsed === 'string') {\n    const cleaned = parsed.replace(/```json|```/gi, '').trim();\n    parsed = JSON.parse(cleaned);\n  }\n\n  //Compute days remaining until expiration_date\n  let daysRemaining = null;\n\n  if (parsed.expiration_date) {\n    const today = new Date();\n    today.setHours(0, 0, 0, 0);\n\n    const expDate = new Date(parsed.expiration_date);\n    daysRemaining = Math.ceil((expDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));\n  }\n\n  // return structured fields ready for DB, alerts or CSV export\n  results.push({\n    json: {\n      ...parsed,\n      days_until_expiration: daysRemaining,\n      needs_alert: daysRemaining !== null && daysRemaining <= 30,\n      processed_at: new Date().toISOString()\n    }\n  });\n\n  return results;\n}"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        -32
+      ],
+      "id": "b6d9919e-ddd6-4f05-adff-65f70399a57c",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "1mCQaHJJX_-Q-hIeuli4a3lJpfUthmlRPFtMBOuaP8lY",
+          "mode": "list",
+          "cachedResultName": "Document Expiration Tracker",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1mCQaHJJX_-Q-hIeuli4a3lJpfUthmlRPFtMBOuaP8lY/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1mCQaHJJX_-Q-hIeuli4a3lJpfUthmlRPFtMBOuaP8lY/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "document_number"
+          ],
+          "schema": [
+            {
+              "id": "document_type",
+              "displayName": "document_type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "issuer",
+              "displayName": "issuer",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "document_number",
+              "displayName": "document_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "issue_date",
+              "displayName": "issue_date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "expiration_date",
+              "displayName": "expiration_date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "total_amount",
+              "displayName": "total_amount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "currency",
+              "displayName": "currency",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "short_summary",
+              "displayName": "short_summary",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "days_until_expiration",
+              "displayName": "days_until_expiration",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "needs_alert",
+              "displayName": "needs_alert",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "processed_at",
+              "displayName": "processed_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "cellFormat": "USER_ENTERED"
+        }
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        480,
+        -32
+      ],
+      "id": "406c1127-da09-46c9-975c-8e8f42adf796",
+      "name": "Append or update row in sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "VexwDG4jviS2Ry5S",
+          "name": "Google Sheets account 2"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When clicking ‘Execute workflow’": {
+      "main": [
+        [
+          {
+            "node": "Read/Write Files from Disk",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read/Write Files from Disk": {
+      "main": [
+        [
+          {
+            "node": "Analyze document",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Analyze document": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Append or update row in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "b5b8898c-d3eb-435c-897c-f94304575df4",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "780c139581b34fd35838fcd333b7c1a0b6a444ef49fa22cb8437df60259dd428"
+  },
+  "nodeGroups": [],
+  "id": "Bt6kkxi4T2N8zvCf",
+  "tags": []
+}

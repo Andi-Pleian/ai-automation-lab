@@ -1,0 +1,336 @@
+{
+  "name": "02_email_alert",
+  "nodes": [
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1mCQaHJJX_-Q-hIeuli4a3lJpfUthmlRPFtMBOuaP8lY",
+          "mode": "list",
+          "cachedResultName": "Document Expiration Tracker",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1mCQaHJJX_-Q-hIeuli4a3lJpfUthmlRPFtMBOuaP8lY/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1mCQaHJJX_-Q-hIeuli4a3lJpfUthmlRPFtMBOuaP8lY/edit#gid=0"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        80,
+        0
+      ],
+      "id": "082729c7-92b3-4047-adab-e747185a4a1a",
+      "name": "Get row(s) in sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "VexwDG4jviS2Ry5S",
+          "name": "Google Sheets account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 14
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        -96,
+        0
+      ],
+      "id": "ff454076-61ad-4f0b-a88a-071549abf63d",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "jsCode": "const alertsToSend = [];\n\nfor (const item of $input.all()) {\n  const row = item.json;\n\n  if (row.days_until_expiration === undefined || row.days_until_expiration === '' || row.days_until_expiration === null) {\n    continue;\n  }\n\n  const diffDays = Number(row.days_until_expiration);\n  if (isNaN(diffDays)) {\n    continue;\n  }\n\n  const sent30d = String(row.alert_30_days_sent || '').toUpperCase() === 'TRUE';\n  const sent0d = String(row.alert_0_days_sent || '').toUpperCase() === 'TRUE';\n\n  // 30 day alert\n  if (diffDays <= 30 && diffDays > 0 && !sent30d) {\n    alertsToSend.push({\n      json: {\n        ...row,\n        alert_30_days_sent: 'TRUE',\n        alert_0_days_sent: row.alert_0_days_sent || '',\n        email_subject: `[ACTION REQUIRED] ${row.document_type || 'Document'} (${row.document_number}) expires in ${diffDays} days`,\n        email_body: `Hello,\\n\\nThe following document is approaching expiration:\\n\\n` +\n                    `• Document Type: ${row.document_type || 'N/A'}\\n` +\n                    `• Issuer: ${row.issuer || 'N/A'}\\n` +\n                    `• Document Number: ${row.document_number}\\n` +\n                    `• Expiration Date: ${row.expiration_date} (${diffDays} days remaining)\\n` +\n                    `• Summary: ${row.short_summary || 'N/A'}\\n\\n` +\n                    `Please renew this document before ${row.expiration_date}.`\n      }\n    });\n  }\n\n    // 0 day alert\n  else if (diffDays <= 0 && !sent0d) {\n    alertsToSend.push({\n      json: {\n        ...row,\n        alert_30_days_sent: row.alert_30_days_sent || '',\n        alert_0_days_sent: 'TRUE',\n        email_subject: `[ACTION REQUIRED] ${row.document_type || 'Document'} (${row.document_number}) expired`,\n        email_body: `Hello,\\n\\nThe following document has expired:\\n\\n` +\n                    `• Document Type: ${row.document_type || 'N/A'}\\n` +\n                    `• Issuer: ${row.issuer || 'N/A'}\\n` +\n                    `• Document Number: ${row.document_number}\\n` +\n                    `• Expiration Date: ${row.expiration_date} (${diffDays} days remaining)\\n` +\n                    `• Summary: ${row.short_summary || 'N/A'}\\n\\n` +\n                    `Please renew this document.`\n      }\n    });\n  }\n\n  return alertsToSend;\n}"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        304,
+        0
+      ],
+      "id": "a85099f9-16ad-4526-9383-dbdccc4a4fb7",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "sendTo": "andreimihai.pleian@gmail.com",
+        "subject": "={{ $json.email_subject }}",
+        "emailType": "text",
+        "message": "={{ $json.email_body }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        512,
+        0
+      ],
+      "id": "f91b5b17-61ca-4863-b959-e59cb620de52",
+      "name": "Send a message",
+      "webhookId": "a2f22503-0341-4d19-92dc-e4bf3ecffb7f",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "7dZXbaEjJGTchp7R",
+          "name": "Gmail account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "1mCQaHJJX_-Q-hIeuli4a3lJpfUthmlRPFtMBOuaP8lY",
+          "mode": "list",
+          "cachedResultName": "Document Expiration Tracker",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1mCQaHJJX_-Q-hIeuli4a3lJpfUthmlRPFtMBOuaP8lY/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1mCQaHJJX_-Q-hIeuli4a3lJpfUthmlRPFtMBOuaP8lY/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "alert_30_days_sent": "={{ $('Code in JavaScript').item.json.alert_30_days_sent }}",
+            "alert_0_days_sent": "={{ $('Code in JavaScript').item.json.alert_0_days_sent }}",
+            "document_number": "={{ $('Code in JavaScript').item.json.document_number }}"
+          },
+          "matchingColumns": [
+            "document_number"
+          ],
+          "schema": [
+            {
+              "id": "document_type",
+              "displayName": "document_type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "issuer",
+              "displayName": "issuer",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "document_number",
+              "displayName": "document_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "issue_date",
+              "displayName": "issue_date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "expiration_date",
+              "displayName": "expiration_date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "total_amount",
+              "displayName": "total_amount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "currency",
+              "displayName": "currency",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "short_summary",
+              "displayName": "short_summary",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "days_until_expiration",
+              "displayName": "days_until_expiration",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "processed_at",
+              "displayName": "processed_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "alert_30_days_sent",
+              "displayName": "alert_30_days_sent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "alert_0_days_sent",
+              "displayName": "alert_0_days_sent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "row_number",
+              "displayName": "row_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "readOnly": true,
+              "removed": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        720,
+        0
+      ],
+      "id": "beabc732-2670-4a96-8acf-142651eb1a42",
+      "name": "Update row in sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "VexwDG4jviS2Ry5S",
+          "name": "Google Sheets account 2"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Get row(s) in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get row(s) in sheet": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send a message": {
+      "main": [
+        [
+          {
+            "node": "Update row in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "672e8fef-c33d-48f1-b584-18a38f9f13c3",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "780c139581b34fd35838fcd333b7c1a0b6a444ef49fa22cb8437df60259dd428"
+  },
+  "nodeGroups": [],
+  "id": "ut5USJP4RfOaAfBS",
+  "tags": []
+}

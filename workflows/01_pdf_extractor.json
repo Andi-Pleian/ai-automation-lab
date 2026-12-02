@@ -59,7 +59,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const results = [];\n\nfor (const item of $input.all()) {\n  // extract raw string from Gemini's output structure\n  let raw = item.json.text\n    ?? item.json.content?.parts?.[0]?.text\n    ?? item.json;\n\n  // if raw is a string, clean markdown fences and parse\n  let parsed = raw;\n  while (typeof parsed === 'string') {\n    const cleaned = parsed.replace(/```json|```/gi, '').trim();\n    parsed = JSON.parse(cleaned);\n  }\n\n  //Compute days remaining until expiration_date\n  let daysRemaining = null;\n\n  if (parsed.expiration_date) {\n    const today = new Date();\n    today.setHours(0, 0, 0, 0);\n\n    const expDate = new Date(parsed.expiration_date);\n    daysRemaining = Math.ceil((expDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));\n  }\n\n  // return structured fields ready for DB, alerts or CSV export\n  results.push({\n    json: {\n      ...parsed,\n      days_until_expiration: daysRemaining,\n      needs_alert: daysRemaining !== null && daysRemaining <= 30,\n      processed_at: new Date().toISOString()\n    }\n  });\n\n  return results;\n}"
+        "jsCode": "const results = [];\n\nfor (const item of $input.all()) {\n  // extract raw string from Gemini's output structure\n  let raw = item.json.text\n    ?? item.json.content?.parts?.[0]?.text\n    ?? item.json;\n\n  // if raw is a string, clean markdown fences and parse\n  let parsed = raw;\n  while (typeof parsed === 'string') {\n    const cleaned = parsed.replace(/```json|```/gi, '').trim();\n    parsed = JSON.parse(cleaned);\n  }\n\n  // return structured fields ready for DB, alerts or CSV export\n  results.push({\n    json: {\n      ...parsed,\n      processed_at: new Date().toISOString()\n    }\n  });\n\n  return results;\n}"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -273,6 +273,11 @@
           }
         ]
       ]
+    },
+    "Append or update row in sheet": {
+      "main": [
+        []
+      ]
     }
   },
   "active": false,
@@ -280,7 +285,7 @@
     "executionOrder": "v1",
     "binaryMode": "separate"
   },
-  "versionId": "b8a11ad7-8df5-42d6-a2d3-d80bae85be40",
+  "versionId": "7a8dfdcd-2e45-420a-886c-cc8d0b5b2a9b",
   "meta": {
     "templateCredsSetupCompleted": true,
     "instanceId": "780c139581b34fd35838fcd333b7c1a0b6a444ef49fa22cb8437df60259dd428"

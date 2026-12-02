@@ -2,33 +2,6 @@
   "name": "01_pdf_extractor",
   "nodes": [
     {
-      "parameters": {},
-      "type": "n8n-nodes-base.manualTrigger",
-      "typeVersion": 1,
-      "position": [
-        -448,
-        -32
-      ],
-      "id": "c94305e7-6dbf-4589-9df5-bbd94d834bd0",
-      "name": "When clicking ‘Execute workflow’"
-    },
-    {
-      "parameters": {
-        "fileSelector": "/files/input/*.pdf",
-        "options": {
-          "dataPropertyName": "data"
-        }
-      },
-      "type": "n8n-nodes-base.readWriteFile",
-      "typeVersion": 1.1,
-      "position": [
-        -224,
-        -32
-      ],
-      "id": "5975029a-ac26-4a29-84aa-45a0aa3eb8f6",
-      "name": "Read/Write Files from Disk"
-    },
-    {
       "parameters": {
         "resource": "document",
         "modelId": {
@@ -185,8 +158,8 @@
               "removed": false
             },
             {
-              "id": "needs_alert",
-              "displayName": "needs_alert",
+              "id": "processed_at",
+              "displayName": "processed_at",
               "required": false,
               "defaultMatch": false,
               "display": true,
@@ -195,8 +168,18 @@
               "removed": false
             },
             {
-              "id": "processed_at",
-              "displayName": "processed_at",
+              "id": "alert_30_days_sent",
+              "displayName": "alert_30_days_sent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "alert_0_days_sent",
+              "displayName": "alert_0_days_sent",
               "required": false,
               "defaultMatch": false,
               "display": true,
@@ -226,32 +209,114 @@
           "name": "Google Sheets account 2"
         }
       }
+    },
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "triggerOn": "specificFolder",
+        "folderToWatch": {
+          "__rl": true,
+          "value": "1YAael4ZQzHC3SLlD8gidey54IGnzDELf",
+          "mode": "list",
+          "cachedResultName": "Inbox_Docs",
+          "cachedResultUrl": "https://drive.google.com/drive/folders/1YAael4ZQzHC3SLlD8gidey54IGnzDELf"
+        },
+        "event": "fileCreated",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleDriveTrigger",
+      "typeVersion": 1,
+      "position": [
+        -448,
+        -32
+      ],
+      "id": "e13fe329-daa5-4126-ba3b-da2d7b50c26f",
+      "name": "Google Drive Trigger",
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "4JUPLXASMbVI2rgz",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "download",
+        "fileId": {
+          "__rl": true,
+          "value": "={{ $json.id }}",
+          "mode": "id"
+        },
+        "options": {
+          "binaryPropertyName": "data"
+        }
+      },
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        -208,
+        -32
+      ],
+      "id": "63038d9a-dfa8-45f3-840a-42d803783160",
+      "name": "Download file",
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "4JUPLXASMbVI2rgz",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "ut5USJP4RfOaAfBS",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/ut5USJP4RfOaAfBS",
+          "cachedResultName": "02_email_alert"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        912,
+        -32
+      ],
+      "id": "510a29f0-51c4-417c-8922-f4040194bf54",
+      "name": "Call '02_email_alert'"
+    },
+    {
+      "parameters": {
+        "amount": 2
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.2,
+      "position": [
+        688,
+        -32
+      ],
+      "id": "990eb1e5-b028-430e-972a-040432e6eb3d",
+      "name": "Wait",
+      "webhookId": "033ea25c-a86e-4204-b7de-e9b22bc8350f"
     }
   ],
   "pinData": {},
   "connections": {
-    "When clicking ‘Execute workflow’": {
-      "main": [
-        [
-          {
-            "node": "Read/Write Files from Disk",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Read/Write Files from Disk": {
-      "main": [
-        [
-          {
-            "node": "Analyze document",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
     "Analyze document": {
       "main": [
         [
@@ -276,16 +341,60 @@
     },
     "Append or update row in sheet": {
       "main": [
+        [
+          {
+            "node": "Wait",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Drive Trigger": {
+      "main": [
+        [
+          {
+            "node": "Download file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download file": {
+      "main": [
+        [
+          {
+            "node": "Analyze document",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call '02_email_alert'": {
+      "main": [
         []
+      ]
+    },
+    "Wait": {
+      "main": [
+        [
+          {
+            "node": "Call '02_email_alert'",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     }
   },
-  "active": false,
+  "active": true,
   "settings": {
     "executionOrder": "v1",
     "binaryMode": "separate"
   },
-  "versionId": "7a8dfdcd-2e45-420a-886c-cc8d0b5b2a9b",
+  "versionId": "a73634da-f990-4c1a-ba00-264e4e532c92",
   "meta": {
     "templateCredsSetupCompleted": true,
     "instanceId": "780c139581b34fd35838fcd333b7c1a0b6a444ef49fa22cb8437df60259dd428"

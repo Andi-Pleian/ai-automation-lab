@@ -48,14 +48,14 @@
       "typeVersion": 1.4,
       "position": [
         -96,
-        0
+        -96
       ],
       "id": "ff454076-61ad-4f0b-a88a-071549abf63d",
       "name": "Schedule Trigger"
     },
     {
       "parameters": {
-        "jsCode": "const alertsToSend = [];\n\nfor (const item of $input.all()) {\n  const row = item.json;\n\n  if (row.days_until_expiration === undefined || row.days_until_expiration === '' || row.days_until_expiration === null) {\n    continue;\n  }\n\n  const diffDays = Number(row.days_until_expiration);\n  if (isNaN(diffDays)) {\n    continue;\n  }\n\n  const sent30d = String(row.alert_30_days_sent || '').toUpperCase() === 'TRUE';\n  const sent0d = String(row.alert_0_days_sent || '').toUpperCase() === 'TRUE';\n\n  // 30 day alert\n  if (diffDays <= 30 && diffDays > 0 && !sent30d) {\n    alertsToSend.push({\n      json: {\n        ...row,\n        alert_30_days_sent: 'TRUE',\n        alert_0_days_sent: row.alert_0_days_sent || '',\n        email_subject: `[ACTION REQUIRED] ${row.document_type || 'Document'} (${row.document_number}) expires in ${diffDays} days`,\n        email_body: `Hello,\\n\\nThe following document is approaching expiration:\\n\\n` +\n                    `• Document Type: ${row.document_type || 'N/A'}\\n` +\n                    `• Issuer: ${row.issuer || 'N/A'}\\n` +\n                    `• Document Number: ${row.document_number}\\n` +\n                    `• Expiration Date: ${row.expiration_date} (${diffDays} days remaining)\\n` +\n                    `• Summary: ${row.short_summary || 'N/A'}\\n\\n` +\n                    `Please renew this document before ${row.expiration_date}.`\n      }\n    });\n  }\n\n    // 0 day alert\n  else if (diffDays <= 0 && !sent0d) {\n    alertsToSend.push({\n      json: {\n        ...row,\n        alert_30_days_sent: row.alert_30_days_sent || '',\n        alert_0_days_sent: 'TRUE',\n        email_subject: `[ACTION REQUIRED] ${row.document_type || 'Document'} (${row.document_number}) expired`,\n        email_body: `Hello,\\n\\nThe following document has expired:\\n\\n` +\n                    `• Document Type: ${row.document_type || 'N/A'}\\n` +\n                    `• Issuer: ${row.issuer || 'N/A'}\\n` +\n                    `• Document Number: ${row.document_number}\\n` +\n                    `• Expiration Date: ${row.expiration_date} (${diffDays} days remaining)\\n` +\n                    `• Summary: ${row.short_summary || 'N/A'}\\n\\n` +\n                    `Please renew this document.`\n      }\n    });\n  }\n\n  return alertsToSend;\n}"
+        "jsCode": "const alertsToSend = [];\n\nfor (const item of $input.all()) {\n  const row = item.json;\n\n  if (row.days_until_expiration === undefined || row.days_until_expiration === '' || row.days_until_expiration === null) {\n    continue;\n  }\n\n  const diffDays = Number(row.days_until_expiration);\n  if (isNaN(diffDays)) {\n    continue;\n  }\n\n  const sent30d = String(row.alert_30_days_sent || '').toUpperCase() === 'TRUE';\n  const sent0d = String(row.alert_0_days_sent || '').toUpperCase() === 'TRUE';\n\n  // 30 day alert\n  if (diffDays <= 30 && diffDays > 0 && !sent30d) {\n    alertsToSend.push({\n      json: {\n        ...row,\n        alert_30_days_sent: 'TRUE',\n        alert_0_days_sent: row.alert_0_days_sent || '',\n        email_subject: `[ACTION REQUIRED] ${row.document_type || 'Document'} (${row.document_number}) expires in ${diffDays} days`,\n        email_body: `Hello,\\n\\nThe following document is approaching expiration:\\n\\n` +\n                    `• Document Type: ${row.document_type || 'N/A'}\\n` +\n                    `• Issuer: ${row.issuer || 'N/A'}\\n` +\n                    `• Document Number: ${row.document_number}\\n` +\n                    `• Expiration Date: ${row.expiration_date} (${diffDays} days remaining)\\n` +\n                    `• Summary: ${row.short_summary || 'N/A'}\\n\\n` +\n                    `Please renew this document before ${row.expiration_date}.`\n      }\n    });\n  }\n\n    // 0 day alert\n  else if (diffDays <= 0 && !sent0d) {\n    alertsToSend.push({\n      json: {\n        ...row,\n        alert_30_days_sent: row.alert_30_days_sent || '',\n        alert_0_days_sent: 'TRUE',\n        email_subject: `[ACTION REQUIRED] ${row.document_type || 'Document'} (${row.document_number}) expired`,\n        email_body: `Hello,\\n\\nThe following document has expired:\\n\\n` +\n                    `• Document Type: ${row.document_type || 'N/A'}\\n` +\n                    `• Issuer: ${row.issuer || 'N/A'}\\n` +\n                    `• Document Number: ${row.document_number}\\n` +\n                    `• Expiration Date: ${row.expiration_date} (${diffDays} days remaining)\\n` +\n                    `• Summary: ${row.short_summary || 'N/A'}\\n\\n` +\n                    `Please renew this document.`\n      }\n    });\n  }\n}\n\nif (alertsToSend.length > 0) {\n  return alertsToSend;\n} else {\n  return [{ json: { send_email: false } }];\n}"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -271,6 +271,19 @@
           "name": "Google Sheets account 2"
         }
       }
+    },
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        -96,
+        96
+      ],
+      "id": "3503f01f-ceca-4313-9459-e097bb4287b7",
+      "name": "When Executed by Another Workflow"
     }
   ],
   "pinData": {},
@@ -318,14 +331,25 @@
           }
         ]
       ]
+    },
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Get row(s) in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
-  "active": false,
+  "active": true,
   "settings": {
     "executionOrder": "v1",
     "binaryMode": "separate"
   },
-  "versionId": "672e8fef-c33d-48f1-b584-18a38f9f13c3",
+  "versionId": "2fc58d75-d248-4142-a1d5-fbb84a7619ef",
   "meta": {
     "templateCredsSetupCompleted": true,
     "instanceId": "780c139581b34fd35838fcd333b7c1a0b6a444ef49fa22cb8437df60259dd428"

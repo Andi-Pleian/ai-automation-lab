@@ -10,7 +10,7 @@
           "mode": "list",
           "cachedResultName": "Gemini 3.5 Flash Lite"
         },
-        "text": "You are a precision business document extraction engine.\nAnalyze the attached document and extract key fields STRICTLY as valid JSON, with no markdown code fences and no extra commentary.\n\nReturn this exact schema:\n{\n  \"document_type\": \"invoice | insurance_policy | contract | transport_order | other\",\n  \"issuer\": \"Name of the issuing company\",\n  \"document_number\": \"Document number/series or null\",\n  \"issue_date\": \"YYYY-MM-DD or null\",\n  \"expiration_date\": \"YYYY-MM-DD or null (validity end date or payment due date)\",\n  \"total_amount\": 0.00,\n  \"currency\": \"RON | EUR | USD | null\",\n  \"short_summary\": \"One concise sentence describing the document\"\n}\n\nRules:\n- If a date or value is not explicitly present, return null.\n- Never hallucinate or guess missing numbers.",
+        "text": "You are a deterministic document extraction engine for Romanian business, logistics, and fleet administration documents (RCA, CASCO, ITP, Rovinietă, CMR, comenzi de transport, facturi, contracte, certificate).\n\nExtract the following fields from the attached document and return ONLY valid JSON matching this exact schema (no markdown fences, no commentary):\n\n{\n  \"document_type\": \"Short uppercase normalized code in Romanian without diacritics or spaces. Use one of: RCA, CASCO, ITP, ROVINIETA, CMR, COMANDA_TRANSPORT, FACTURA, CONTRACT, PERMIS, CERTIFICAT, or a 1-2 word uppercase code without diacritics.\",\n  \"entity_id\": \"Primary subject identifier sanitized for filenames (uppercase, no spaces, no diacritics, use hyphens or underscores). For vehicle documents, extract the license plate without spaces (e.g., TM12XYZ). For invoices/contracts/transport orders, extract the client, supplier, or route code (e.g., DEDEMAN). If none exists, use NECUNOSCUT.\",\n  \"issuer\": \"Name of the issuing company, insurer, supplier, or authority.\",\n  \"document_number\": \"Unique serial, policy, invoice, or contract number. If none exists, generate a short deterministic ID from issuer and date.\",\n  \"issue_date\": \"YYYY-MM-DD format, or null if not present.\",\n  \"expiration_date\": \"YYYY-MM-DD format for expiration date, validity end date, or payment due date (scadență). Return null if the document does not expire.\",\n  \"total_amount\": 0,\n  \"currency\": \"3-letter currency code (RON, EUR, USD) or null.\",\n  \"short_summary\": \"O singură propoziție clară în limba română care descrie documentul, entitatea/vehiculul și obligația principală.\"\n}",
         "inputType": "binary",
         "options": {}
       },
@@ -32,7 +32,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const results = [];\n\nfor (const item of $input.all()) {\n  // extract raw string from Gemini's output structure\n  let raw = item.json.text\n    ?? item.json.content?.parts?.[0]?.text\n    ?? item.json;\n\n  // if raw is a string, clean markdown fences and parse\n  let parsed = raw;\n  while (typeof parsed === 'string') {\n    const cleaned = parsed.replace(/```json|```/gi, '').trim();\n    parsed = JSON.parse(cleaned);\n  }\n\n  // return structured fields ready for DB, alerts or CSV export\n  results.push({\n    json: {\n      ...parsed,\n      processed_at: new Date().toISOString()\n    }\n  });\n\n  return results;\n}"
+        "jsCode": "const results = [];\n\nfor (const item of $input.all()) {\n  // extract raw string from Gemini's output structure\n  let raw = item.json.text\n    ?? item.json.content?.parts?.[0]?.text\n    ?? item.json;\n\n  // if raw is a string, clean markdown fences and parse\n  let parsed = raw;\n  while (typeof parsed === 'string') {\n    const cleaned = parsed.replace(/```json|```/gi, '').trim();\n    parsed = JSON.parse(cleaned);\n  }\n\n  // sanitize extracted fields for safe Google Drive filenames\n  const datePart = (parsed.expiration_date || parsed.issue_date || new Date().toISOString().slice(0, 10))\n    .replace(/[^0-9-]/g, '');\n  const typePart = (parsed.document_type || 'DOC')\n    .toUpperCase()\n    .replace(/[^A-Z0-9_-]/g, '');\n  const entityPart = (parsed.entity_id || 'NECUNOSCUT')\n    .toUpperCase()\n    .replace(/\\s+/g, '')\n    .replace(/[^A-Z0-9_-]/g, '');\n\n  // build standardized filename (YYYY-MM-DD_TipDoc_Entitate.pdf)\n  const newFilename = `${datePart}_${typePart}_${entityPart}.pdf`;\n\n  // return structured fields ready for Drive rename, Sheets upsert, or alerts\n  results.push({\n    json: {\n      ...parsed,\n      original_file_id: $('Google Drive Trigger').item.json.id,\n      new_filename: newFilename,\n      processed_at: new Date().toISOString()\n    }\n  });\n}\n\nreturn results;"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -61,8 +61,20 @@
           "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1mCQaHJJX_-Q-hIeuli4a3lJpfUthmlRPFtMBOuaP8lY/edit#gid=0"
         },
         "columns": {
-          "mappingMode": "autoMapInputData",
-          "value": {},
+          "mappingMode": "defineBelow",
+          "value": {
+            "document_type": "={{ $('Code in JavaScript').item.json.document_type }}",
+            "entity_id": "={{ $('Code in JavaScript').item.json.entity_id }}",
+            "issuer": "={{ $('Code in JavaScript').item.json.issuer }}",
+            "issue_date": "={{ $('Code in JavaScript').item.json.issue_date }}",
+            "document_number": "={{ $('Code in JavaScript').item.json.document_number }}",
+            "expiration_date": "={{ $('Code in JavaScript').item.json.expiration_date }}",
+            "total_amount": "={{ $('Code in JavaScript').item.json.total_amount }}",
+            "currency": "={{ $('Code in JavaScript').item.json.currency }}",
+            "short_summary": "={{ $('Code in JavaScript').item.json.short_summary }}",
+            "processed_at": "={{ $('Code in JavaScript').item.json.processed_at }}",
+            "drive_link": "=https://drive.google.com/file/d/{{ $('Code in JavaScript').item.json.original_file_id }}/view"
+          },
           "matchingColumns": [
             "document_number"
           ],
@@ -70,6 +82,16 @@
             {
               "id": "document_type",
               "displayName": "document_type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "entity_id",
+              "displayName": "entity_id",
               "required": false,
               "defaultMatch": false,
               "display": true,
@@ -186,6 +208,36 @@
               "type": "string",
               "canBeUsedToMatch": true,
               "removed": false
+            },
+            {
+              "id": "drive_link",
+              "displayName": "drive_link",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "original_file_id",
+              "displayName": "original_file_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "new_filename",
+              "displayName": "new_filename",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
             }
           ],
           "attemptToConvertTypes": false,
@@ -198,7 +250,7 @@
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.7,
       "position": [
-        480,
+        848,
         -32
       ],
       "id": "406c1127-da09-46c9-975c-8e8f42adf796",
@@ -294,7 +346,7 @@
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.4,
       "position": [
-        912,
+        1280,
         -32
       ],
       "id": "510a29f0-51c4-417c-8922-f4040194bf54",
@@ -307,12 +359,75 @@
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.2,
       "position": [
-        688,
+        1056,
         -32
       ],
       "id": "990eb1e5-b028-430e-972a-040432e6eb3d",
       "name": "Wait",
       "webhookId": "033ea25c-a86e-4204-b7de-e9b22bc8350f"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "fileId": {
+          "__rl": true,
+          "value": "={{ $json.original_file_id }}",
+          "mode": "id"
+        },
+        "changeFileContent": "=",
+        "newUpdatedFileName": "={{ $json.new_filename }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        432,
+        -32
+      ],
+      "id": "2a0b449c-ea41-4763-86e5-8bdd68c3aa7c",
+      "name": "Update file",
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "4JUPLXASMbVI2rgz",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "move",
+        "fileId": {
+          "__rl": true,
+          "value": "={{ $('Code in JavaScript').item.json.original_file_id }}",
+          "mode": "id"
+        },
+        "driveId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "My Drive"
+        },
+        "folderId": {
+          "__rl": true,
+          "value": "1tX-qd9HGCD6rnV_DB7BXUjArikw51P0S",
+          "mode": "list",
+          "cachedResultName": "Arhiva",
+          "cachedResultUrl": "https://drive.google.com/drive/folders/1tX-qd9HGCD6rnV_DB7BXUjArikw51P0S"
+        }
+      },
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        640,
+        -32
+      ],
+      "id": "767876cf-b0e3-43a9-9710-b9289df0a2eb",
+      "name": "Move file",
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "4JUPLXASMbVI2rgz",
+          "name": "Google Drive account"
+        }
+      }
     }
   ],
   "pinData": {},
@@ -332,7 +447,7 @@
       "main": [
         [
           {
-            "node": "Append or update row in sheet",
+            "node": "Update file",
             "type": "main",
             "index": 0
           }
@@ -387,6 +502,28 @@
           }
         ]
       ]
+    },
+    "Update file": {
+      "main": [
+        [
+          {
+            "node": "Move file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Move file": {
+      "main": [
+        [
+          {
+            "node": "Append or update row in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "active": true,
@@ -394,7 +531,7 @@
     "executionOrder": "v1",
     "binaryMode": "separate"
   },
-  "versionId": "a73634da-f990-4c1a-ba00-264e4e532c92",
+  "versionId": "807e6c2d-d88c-4c5c-a185-b3fb62929bd2",
   "meta": {
     "templateCredsSetupCompleted": true,
     "instanceId": "780c139581b34fd35838fcd333b7c1a0b6a444ef49fa22cb8437df60259dd428"

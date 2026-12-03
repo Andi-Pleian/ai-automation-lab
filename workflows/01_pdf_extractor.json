@@ -18,7 +18,7 @@
       "typeVersion": 1.2,
       "position": [
         0,
-        -32
+        144
       ],
       "id": "88376f01-11b2-4d32-9667-05e57d6e93bd",
       "name": "Analyze document",
@@ -32,20 +32,462 @@
     },
     {
       "parameters": {
-        "jsCode": "const results = [];\n\nfor (const item of $input.all()) {\n  // extract raw string from Gemini's output structure\n  let raw = item.json.text\n    ?? item.json.content?.parts?.[0]?.text\n    ?? item.json;\n\n  // if raw is a string, clean markdown fences and parse\n  let parsed = raw;\n  while (typeof parsed === 'string') {\n    const cleaned = parsed.replace(/```json|```/gi, '').trim();\n    parsed = JSON.parse(cleaned);\n  }\n\n  // sanitize extracted fields for safe Google Drive filenames\n  const datePart = (parsed.expiration_date || parsed.issue_date || new Date().toISOString().slice(0, 10))\n    .replace(/[^0-9-]/g, '');\n  const typePart = (parsed.document_type || 'DOC')\n    .toUpperCase()\n    .replace(/[^A-Z0-9_-]/g, '');\n  const entityPart = (parsed.entity_id || 'NECUNOSCUT')\n    .toUpperCase()\n    .replace(/\\s+/g, '')\n    .replace(/[^A-Z0-9_-]/g, '');\n\n  // build standardized filename (YYYY-MM-DD_TipDoc_Entitate.pdf)\n  const newFilename = `${datePart}_${typePart}_${entityPart}.pdf`;\n\n  // return structured fields ready for Drive rename, Sheets upsert, or alerts\n  results.push({\n    json: {\n      ...parsed,\n      original_file_id: $('Google Drive Trigger').item.json.id,\n      new_filename: newFilename,\n      processed_at: new Date().toISOString()\n    }\n  });\n}\n\nreturn results;"
+        "jsCode": "const results = [];\n\nfor (const item of $input.all()) {\n  // extract raw string from Gemini's output structure\n  let raw = item.json.text\n    ?? item.json.content?.parts?.[0]?.text\n    ?? item.json;\n\n  // if raw is a string, clean markdown fences and parse\n  let parsed = raw;\n  while (typeof parsed === 'string') {\n    const cleaned = parsed.replace(/```json|```/gi, '').trim();\n    parsed = JSON.parse(cleaned);\n  }\n\n  // sanitize extracted fields for safe Google Drive filenames\n  const datePart = (parsed.expiration_date || parsed.issue_date || new Date().toISOString().slice(0, 10))\n    .replace(/[^0-9-]/g, '');\n  const typePart = (parsed.document_type || 'DOC')\n    .toUpperCase()\n    .replace(/[^A-Z0-9_-]/g, '');\n  const entityPart = (parsed.entity_id || 'NECUNOSCUT')\n    .toUpperCase()\n    .replace(/\\s+/g, '')\n    .replace(/[^A-Z0-9_-]/g, '');\n\n  // build standardized filename (YYYY-MM-DD_TipDoc_Entitate.pdf)\n  const newFilename = `${datePart}_${typePart}_${entityPart}.pdf`;\n\n  // return structured fields ready for Drive rename, Sheets upsert, or alerts\n  results.push({\n    json: {\n      ...parsed,\n      original_file_id: $('Loop Over Items').last().json.id,\n      new_filename: newFilename,\n      processed_at: new Date().toISOString()\n    }\n  });\n}\n\nreturn results;"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
         224,
-        -32
+        144
       ],
       "id": "b6d9919e-ddd6-4f05-adff-65f70399a57c",
       "name": "Code in JavaScript"
     },
     {
       "parameters": {
-        "operation": "appendOrUpdate",
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "triggerOn": "specificFolder",
+        "folderToWatch": {
+          "__rl": true,
+          "value": "1YAael4ZQzHC3SLlD8gidey54IGnzDELf",
+          "mode": "list",
+          "cachedResultName": "Inbox_Docs",
+          "cachedResultUrl": "https://drive.google.com/drive/folders/1YAael4ZQzHC3SLlD8gidey54IGnzDELf"
+        },
+        "event": "fileCreated",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleDriveTrigger",
+      "typeVersion": 1,
+      "position": [
+        -672,
+        144
+      ],
+      "id": "e13fe329-daa5-4126-ba3b-da2d7b50c26f",
+      "name": "Google Drive Trigger",
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "4JUPLXASMbVI2rgz",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "download",
+        "fileId": {
+          "__rl": true,
+          "value": "={{ $json.id }}",
+          "mode": "id"
+        },
+        "options": {
+          "binaryPropertyName": "data"
+        }
+      },
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        -224,
+        144
+      ],
+      "id": "63038d9a-dfa8-45f3-840a-42d803783160",
+      "name": "Download file",
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "4JUPLXASMbVI2rgz",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "ut5USJP4RfOaAfBS",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/ut5USJP4RfOaAfBS",
+          "cachedResultName": "02_email_alert"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        -48
+      ],
+      "id": "510a29f0-51c4-417c-8922-f4040194bf54",
+      "name": "Call '02_email_alert'"
+    },
+    {
+      "parameters": {
+        "amount": 2
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.2,
+      "position": [
+        -224,
+        -48
+      ],
+      "id": "990eb1e5-b028-430e-972a-040432e6eb3d",
+      "name": "Wait",
+      "webhookId": "033ea25c-a86e-4204-b7de-e9b22bc8350f"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "fileId": {
+          "__rl": true,
+          "value": "={{ $json.original_file_id }}",
+          "mode": "id"
+        },
+        "changeFileContent": "=",
+        "newUpdatedFileName": "={{ $json.new_filename }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        448,
+        144
+      ],
+      "id": "2a0b449c-ea41-4763-86e5-8bdd68c3aa7c",
+      "name": "Update file",
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "4JUPLXASMbVI2rgz",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "move",
+        "fileId": {
+          "__rl": true,
+          "value": "={{ $('Code in JavaScript').item.json.original_file_id }}",
+          "mode": "id"
+        },
+        "driveId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "My Drive"
+        },
+        "folderId": {
+          "__rl": true,
+          "value": "1tX-qd9HGCD6rnV_DB7BXUjArikw51P0S",
+          "mode": "list",
+          "cachedResultName": "Arhiva",
+          "cachedResultUrl": "https://drive.google.com/drive/folders/1tX-qd9HGCD6rnV_DB7BXUjArikw51P0S"
+        }
+      },
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        672,
+        144
+      ],
+      "id": "767876cf-b0e3-43a9-9710-b9289df0a2eb",
+      "name": "Move file",
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "4JUPLXASMbVI2rgz",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1mCQaHJJX_-Q-hIeuli4a3lJpfUthmlRPFtMBOuaP8lY",
+          "mode": "list",
+          "cachedResultName": "Document Expiration Tracker",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1mCQaHJJX_-Q-hIeuli4a3lJpfUthmlRPFtMBOuaP8lY/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1mCQaHJJX_-Q-hIeuli4a3lJpfUthmlRPFtMBOuaP8lY/edit#gid=0"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        896,
+        144
+      ],
+      "id": "25936d7e-0712-4c13-94c3-c5c6504adfd3",
+      "name": "Get row(s) in sheet",
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "VexwDG4jviS2Ry5S",
+          "name": "Google Sheets account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// define document types that renew per entity and archive old versions\nconst RENEWABLE_TYPES = new Set([\n  'RCA',\n  'CASCO',\n  'ITP',\n  'ROVINIETA',\n  'PERMIS',\n  'CERTIFICAT'\n]);\n\nconst existingRows = $input.all().map(i => i.json).filter(r => r.document_type);\nconst newDoc = $('Code in JavaScript').last().json;\nconst driveLink = `https://drive.google.com/file/d/${newDoc.original_file_id}/view`;\n\nconst docType = String(newDoc.document_type || '').toUpperCase().trim();\nconst entityId = String(newDoc.entity_id || '').toUpperCase().trim();\nconst isRenewable = RENEWABLE_TYPES.has(docType) && entityId !== '' && entityId !== 'NECUNOSCUT';\n\n// check if an active row already exists for the same entity_id + document_type\nlet matchedRow = null;\nif (isRenewable) {\n  matchedRow = existingRows.find(r =>\n    String(r.document_type || '').toUpperCase().trim() === docType &&\n    String(r.entity_id || '').toUpperCase().trim() === entityId\n  ) || null;\n}\n\n// build renewal payload (archive old row + overwrite active row) or new insert payload\nif (matchedRow) {\n  return [{\n    json: {\n      action: 'RENEW',\n      target_row_number: matchedRow.row_number,\n      old_row: {\n        ...matchedRow,\n        archived_at: new Date().toISOString()\n      },\n      new_row: {\n        ...newDoc,\n        drive_link: driveLink,\n        alert_30_days_sent: '',\n        alert_0_days_sent: ''\n      }\n    }\n  }];\n}\n\nreturn [{\n  json: {\n    action: 'INSERT',\n    new_row: {\n      ...newDoc,\n      drive_link: driveLink,\n      alert_30_days_sent: '',\n      alert_0_days_sent: ''\n    }\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        144
+      ],
+      "id": "2ca79140-196c-4fcf-8b63-e379db4bf317",
+      "name": "Code in JavaScript1",
+      "executeOnce": false
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "f1b3077c-d8e1-4caa-b3ac-714c4ad44d39",
+              "leftValue": "={{ $json.action }}",
+              "rightValue": "RENEW",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1344,
+        144
+      ],
+      "id": "bfc4b4ba-fcd0-4bc4-a8a5-176d2fa00355",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1mCQaHJJX_-Q-hIeuli4a3lJpfUthmlRPFtMBOuaP8lY",
+          "mode": "list",
+          "cachedResultName": "Document Expiration Tracker",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1mCQaHJJX_-Q-hIeuli4a3lJpfUthmlRPFtMBOuaP8lY/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 424434850,
+          "mode": "list",
+          "cachedResultName": "Istoric",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1mCQaHJJX_-Q-hIeuli4a3lJpfUthmlRPFtMBOuaP8lY/edit#gid=424434850"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "archived_at": "={{ $('Code in JavaScript1').first().item.json.old_row.archived_at }}",
+            "document_type": "={{ $('Code in JavaScript1').first().item.json.old_row.document_type }}",
+            "entity_id": "={{ $('Code in JavaScript1').first().item.json.old_row.entity_id }}",
+            "issuer": "={{ $('Code in JavaScript1').first().item.json.old_row.issuer }}",
+            "document_number": "={{ $('Code in JavaScript1').first().item.json.old_row.document_number }}",
+            "issue_date": "={{ $('Code in JavaScript1').first().item.json.old_row.issue_date }}",
+            "expiration_date": "={{ $('Code in JavaScript1').first().item.json.old_row.expiration_date }}",
+            "total_amount": "={{ $('Code in JavaScript1').first().item.json.old_row.total_amount }}",
+            "currency": "={{ $('Code in JavaScript1').first().item.json.old_row.currency }}",
+            "short_summary": "={{ $('Code in JavaScript1').first().item.json.old_row.short_summary }}",
+            "days_until_expiration": "={{ $('Code in JavaScript1').first().item.json.old_row.days_until_expiration }}",
+            "processed_at": "={{ $('Code in JavaScript1').first().item.json.old_row.processed_at }}",
+            "alert_30_days_sent": "={{ $('Code in JavaScript1').first().item.json.old_row.alert_30_days_sent }}",
+            "alert_0_days_sent": "={{ $('Code in JavaScript1').first().item.json.old_row.alert_0_days_sent }}",
+            "drive_link": "={{ $('Code in JavaScript1').first().item.json.old_row.drive_link }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "archived_at",
+              "displayName": "archived_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "document_type",
+              "displayName": "document_type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "entity_id",
+              "displayName": "entity_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "issuer",
+              "displayName": "issuer",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "document_number",
+              "displayName": "document_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "issue_date",
+              "displayName": "issue_date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "expiration_date",
+              "displayName": "expiration_date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "total_amount",
+              "displayName": "total_amount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "currency",
+              "displayName": "currency",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "short_summary",
+              "displayName": "short_summary",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "days_until_expiration",
+              "displayName": "days_until_expiration",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "processed_at",
+              "displayName": "processed_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "alert_30_days_sent",
+              "displayName": "alert_30_days_sent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "alert_0_days_sent",
+              "displayName": "alert_0_days_sent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "drive_link",
+              "displayName": "drive_link",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1568,
+        48
+      ],
+      "id": "f5c042c0-d65c-4601-be02-27a1c611c8c2",
+      "name": "Append row in sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "VexwDG4jviS2Ry5S",
+          "name": "Google Sheets account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
         "documentId": {
           "__rl": true,
           "value": "1mCQaHJJX_-Q-hIeuli4a3lJpfUthmlRPFtMBOuaP8lY",
@@ -63,17 +505,235 @@
         "columns": {
           "mappingMode": "defineBelow",
           "value": {
-            "document_type": "={{ $('Code in JavaScript').item.json.document_type }}",
-            "entity_id": "={{ $('Code in JavaScript').item.json.entity_id }}",
-            "issuer": "={{ $('Code in JavaScript').item.json.issuer }}",
-            "issue_date": "={{ $('Code in JavaScript').item.json.issue_date }}",
-            "document_number": "={{ $('Code in JavaScript').item.json.document_number }}",
-            "expiration_date": "={{ $('Code in JavaScript').item.json.expiration_date }}",
-            "total_amount": "={{ $('Code in JavaScript').item.json.total_amount }}",
-            "currency": "={{ $('Code in JavaScript').item.json.currency }}",
-            "short_summary": "={{ $('Code in JavaScript').item.json.short_summary }}",
-            "processed_at": "={{ $('Code in JavaScript').item.json.processed_at }}",
-            "drive_link": "=https://drive.google.com/file/d/{{ $('Code in JavaScript').item.json.original_file_id }}/view"
+            "row_number": "={{ $('If').item.json.target_row_number }}",
+            "document_type": "={{ $('If').item.json.old_row.document_type }}",
+            "entity_id": "={{ $('If').item.json.old_row.entity_id }}",
+            "issuer": "={{ $('If').item.json.old_row.issuer }}",
+            "document_number": "={{ $('If').item.json.old_row.document_number }}",
+            "issue_date": "={{ $('If').item.json.old_row.issue_date }}",
+            "expiration_date": "={{ $('If').item.json.old_row.expiration_date }}",
+            "total_amount": "={{ $('If').item.json.old_row.total_amount }}",
+            "currency": "={{ $('If').item.json.old_row.currency }}",
+            "short_summary": "={{ $('If').item.json.old_row.short_summary }}",
+            "processed_at": "={{ $('If').item.json.old_row.processed_at }}",
+            "alert_30_days_sent": "={{ $('If').item.json.old_row.alert_30_days_sent }}",
+            "alert_0_days_sent": "={{ $('If').item.json.old_row.alert_0_days_sent }}",
+            "drive_link": "={{ $('If').item.json.old_row.drive_link }}",
+            "original_file_id": "={{ $('If').item.json.old_row.original_file_id }}",
+            "new_filename": "={{ $('If').item.json.old_row.new_filename }}"
+          },
+          "matchingColumns": [
+            "row_number"
+          ],
+          "schema": [
+            {
+              "id": "document_type",
+              "displayName": "document_type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "entity_id",
+              "displayName": "entity_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "issuer",
+              "displayName": "issuer",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "document_number",
+              "displayName": "document_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "issue_date",
+              "displayName": "issue_date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "expiration_date",
+              "displayName": "expiration_date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "total_amount",
+              "displayName": "total_amount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "currency",
+              "displayName": "currency",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "short_summary",
+              "displayName": "short_summary",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "days_until_expiration",
+              "displayName": "days_until_expiration",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "processed_at",
+              "displayName": "processed_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "alert_30_days_sent",
+              "displayName": "alert_30_days_sent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "alert_0_days_sent",
+              "displayName": "alert_0_days_sent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "drive_link",
+              "displayName": "drive_link",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "original_file_id",
+              "displayName": "original_file_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "new_filename",
+              "displayName": "new_filename",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "row_number",
+              "displayName": "row_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "readOnly": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1792,
+        48
+      ],
+      "id": "5ee49617-7b5e-4f6f-812f-1e16e7d01876",
+      "name": "Update row in sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "VexwDG4jviS2Ry5S",
+          "name": "Google Sheets account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1mCQaHJJX_-Q-hIeuli4a3lJpfUthmlRPFtMBOuaP8lY",
+          "mode": "list",
+          "cachedResultName": "Document Expiration Tracker",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1mCQaHJJX_-Q-hIeuli4a3lJpfUthmlRPFtMBOuaP8lY/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1mCQaHJJX_-Q-hIeuli4a3lJpfUthmlRPFtMBOuaP8lY/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "document_type": "={{ $json.new_row.document_type }}",
+            "entity_id": "={{ $json.new_row.entity_id }}",
+            "issuer": "={{ $json.new_row.issuer }}",
+            "issue_date": "={{ $json.new_row.issue_date }}",
+            "document_number": "={{ $json.new_row.document_number }}",
+            "expiration_date": "={{ $json.new_row.expiration_date }}",
+            "total_amount": "={{ $json.new_row.total_amount }}",
+            "currency": "={{ $json.new_row.currency }}",
+            "short_summary": "={{ $json.new_row.short_summary }}",
+            "processed_at": "={{ $json.new_row.processed_at }}",
+            "drive_link": "={{ $json.new_row.drive_link }}"
           },
           "matchingColumns": [
             "document_number"
@@ -177,7 +837,7 @@
               "display": true,
               "type": "string",
               "canBeUsedToMatch": true,
-              "removed": false
+              "removed": true
             },
             {
               "id": "processed_at",
@@ -197,7 +857,7 @@
               "display": true,
               "type": "string",
               "canBeUsedToMatch": true,
-              "removed": false
+              "removed": true
             },
             {
               "id": "alert_0_days_sent",
@@ -207,7 +867,7 @@
               "display": true,
               "type": "string",
               "canBeUsedToMatch": true,
-              "removed": false
+              "removed": true
             },
             {
               "id": "drive_link",
@@ -250,11 +910,11 @@
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.7,
       "position": [
-        848,
-        -32
+        1792,
+        240
       ],
       "id": "406c1127-da09-46c9-975c-8e8f42adf796",
-      "name": "Append or update row in sheet",
+      "name": "Append row in sheet1",
       "credentials": {
         "googleSheetsOAuth2Api": {
           "id": "VexwDG4jviS2Ry5S",
@@ -264,93 +924,16 @@
     },
     {
       "parameters": {
-        "pollTimes": {
-          "item": [
-            {
-              "mode": "everyMinute"
-            }
-          ]
-        },
-        "triggerOn": "specificFolder",
-        "folderToWatch": {
-          "__rl": true,
-          "value": "1YAael4ZQzHC3SLlD8gidey54IGnzDELf",
-          "mode": "list",
-          "cachedResultName": "Inbox_Docs",
-          "cachedResultUrl": "https://drive.google.com/drive/folders/1YAael4ZQzHC3SLlD8gidey54IGnzDELf"
-        },
-        "event": "fileCreated",
         "options": {}
       },
-      "type": "n8n-nodes-base.googleDriveTrigger",
-      "typeVersion": 1,
-      "position": [
-        -448,
-        -32
-      ],
-      "id": "e13fe329-daa5-4126-ba3b-da2d7b50c26f",
-      "name": "Google Drive Trigger",
-      "credentials": {
-        "googleDriveOAuth2Api": {
-          "id": "4JUPLXASMbVI2rgz",
-          "name": "Google Drive account"
-        }
-      }
-    },
-    {
-      "parameters": {
-        "operation": "download",
-        "fileId": {
-          "__rl": true,
-          "value": "={{ $json.id }}",
-          "mode": "id"
-        },
-        "options": {
-          "binaryPropertyName": "data"
-        }
-      },
-      "type": "n8n-nodes-base.googleDrive",
+      "type": "n8n-nodes-base.splitInBatches",
       "typeVersion": 3,
       "position": [
-        -208,
-        -32
+        -448,
+        144
       ],
-      "id": "63038d9a-dfa8-45f3-840a-42d803783160",
-      "name": "Download file",
-      "credentials": {
-        "googleDriveOAuth2Api": {
-          "id": "4JUPLXASMbVI2rgz",
-          "name": "Google Drive account"
-        }
-      }
-    },
-    {
-      "parameters": {
-        "workflowId": {
-          "__rl": true,
-          "value": "ut5USJP4RfOaAfBS",
-          "mode": "list",
-          "cachedResultUrl": "/workflow/ut5USJP4RfOaAfBS",
-          "cachedResultName": "02_email_alert"
-        },
-        "workflowInputs": {
-          "mappingMode": "defineBelow",
-          "value": {},
-          "matchingColumns": [],
-          "schema": [],
-          "attemptToConvertTypes": false,
-          "convertFieldsToString": true
-        },
-        "options": {}
-      },
-      "type": "n8n-nodes-base.executeWorkflow",
-      "typeVersion": 1.4,
-      "position": [
-        1280,
-        -32
-      ],
-      "id": "510a29f0-51c4-417c-8922-f4040194bf54",
-      "name": "Call '02_email_alert'"
+      "id": "2fc6587c-0b10-458e-a302-bee0e5b846de",
+      "name": "Loop Over Items"
     },
     {
       "parameters": {
@@ -359,75 +942,12 @@
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.2,
       "position": [
-        1056,
-        -32
+        2016,
+        224
       ],
-      "id": "990eb1e5-b028-430e-972a-040432e6eb3d",
-      "name": "Wait",
-      "webhookId": "033ea25c-a86e-4204-b7de-e9b22bc8350f"
-    },
-    {
-      "parameters": {
-        "operation": "update",
-        "fileId": {
-          "__rl": true,
-          "value": "={{ $json.original_file_id }}",
-          "mode": "id"
-        },
-        "changeFileContent": "=",
-        "newUpdatedFileName": "={{ $json.new_filename }}",
-        "options": {}
-      },
-      "type": "n8n-nodes-base.googleDrive",
-      "typeVersion": 3,
-      "position": [
-        432,
-        -32
-      ],
-      "id": "2a0b449c-ea41-4763-86e5-8bdd68c3aa7c",
-      "name": "Update file",
-      "credentials": {
-        "googleDriveOAuth2Api": {
-          "id": "4JUPLXASMbVI2rgz",
-          "name": "Google Drive account"
-        }
-      }
-    },
-    {
-      "parameters": {
-        "operation": "move",
-        "fileId": {
-          "__rl": true,
-          "value": "={{ $('Code in JavaScript').item.json.original_file_id }}",
-          "mode": "id"
-        },
-        "driveId": {
-          "__rl": true,
-          "mode": "list",
-          "value": "My Drive"
-        },
-        "folderId": {
-          "__rl": true,
-          "value": "1tX-qd9HGCD6rnV_DB7BXUjArikw51P0S",
-          "mode": "list",
-          "cachedResultName": "Arhiva",
-          "cachedResultUrl": "https://drive.google.com/drive/folders/1tX-qd9HGCD6rnV_DB7BXUjArikw51P0S"
-        }
-      },
-      "type": "n8n-nodes-base.googleDrive",
-      "typeVersion": 3,
-      "position": [
-        640,
-        -32
-      ],
-      "id": "767876cf-b0e3-43a9-9710-b9289df0a2eb",
-      "name": "Move file",
-      "credentials": {
-        "googleDriveOAuth2Api": {
-          "id": "4JUPLXASMbVI2rgz",
-          "name": "Google Drive account"
-        }
-      }
+      "id": "485e9bb3-7117-4149-bf17-1a8273077892",
+      "name": "Wait1",
+      "webhookId": "19046159-6d09-48a8-908e-c2f7fdc8a62a"
     }
   ],
   "pinData": {},
@@ -454,22 +974,11 @@
         ]
       ]
     },
-    "Append or update row in sheet": {
-      "main": [
-        [
-          {
-            "node": "Wait",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
     "Google Drive Trigger": {
       "main": [
         [
           {
-            "node": "Download file",
+            "node": "Loop Over Items",
             "type": "main",
             "index": 0
           }
@@ -518,6 +1027,130 @@
       "main": [
         [
           {
+            "node": "Get row(s) in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get row(s) in sheet": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript1": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Append row in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Append row in sheet1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append row in sheet": {
+      "main": [
+        [
+          {
+            "node": "Update row in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append row in sheet1": {
+      "main": [
+        [
+          {
+            "node": "Wait1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update row in sheet": {
+      "main": [
+        [
+          {
+            "node": "Wait1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Items": {
+      "main": [
+        [
+          {
+            "node": "Wait",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Download file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait1": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update file": {
+      "main": [
+        [
+          {
+            "node": "Move file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Move file": {
+      "main": [
+        [
+          {
             "node": "Append or update row in sheet",
             "type": "main",
             "index": 0
@@ -531,7 +1164,7 @@
     "executionOrder": "v1",
     "binaryMode": "separate"
   },
-  "versionId": "807e6c2d-d88c-4c5c-a185-b3fb62929bd2",
+  "versionId": "9b8aacf3-8d3c-40cc-8cce-e273c7d59bde",
   "meta": {
     "templateCredsSetupCompleted": true,
     "instanceId": "780c139581b34fd35838fcd333b7c1a0b6a444ef49fa22cb8437df60259dd428"

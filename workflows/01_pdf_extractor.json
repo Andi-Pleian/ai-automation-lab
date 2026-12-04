@@ -10,7 +10,7 @@
           "mode": "list",
           "cachedResultName": "Gemini 3.5 Flash Lite"
         },
-        "text": "You are a deterministic document extraction engine for Romanian business, logistics, and fleet administration documents (RCA, CASCO, ITP, Rovinietă, CMR, comenzi de transport, facturi, contracte, certificate).\n\nExtract the following fields from the attached document and return ONLY valid JSON matching this exact schema (no markdown fences, no commentary):\n\n{\n  \"document_type\": \"Short uppercase normalized code in Romanian without diacritics or spaces. Use one of: RCA, CASCO, ITP, ROVINIETA, CMR, COMANDA_TRANSPORT, FACTURA, CONTRACT, PERMIS, CERTIFICAT, or a 1-2 word uppercase code without diacritics.\",\n  \"entity_id\": \"Primary subject identifier sanitized for filenames (uppercase, no spaces, no diacritics, use hyphens or underscores). For vehicle documents, extract the license plate without spaces (e.g., TM12XYZ). For invoices/contracts/transport orders, extract the client, supplier, or route code (e.g., DEDEMAN). If none exists, use NECUNOSCUT.\",\n  \"issuer\": \"Name of the issuing company, insurer, supplier, or authority.\",\n  \"document_number\": \"Unique serial, policy, invoice, or contract number. If none exists, generate a short deterministic ID from issuer and date.\",\n  \"issue_date\": \"YYYY-MM-DD format, or null if not present.\",\n  \"expiration_date\": \"YYYY-MM-DD format for expiration date, validity end date, or payment due date (scadență). Return null if the document does not expire.\",\n  \"total_amount\": 0,\n  \"currency\": \"3-letter currency code (RON, EUR, USD) or null.\",\n  \"short_summary\": \"O singură propoziție clară în limba română care descrie documentul, entitatea/vehiculul și obligația principală.\"\n}",
+        "text": "You are a deterministic document extraction engine for Romanian business, logistics, and fleet administration documents (RCA, CASCO, ITP, Rovinietă, CMR, comenzi de transport, facturi, contracte, certificate).\n\nExtract the following fields from the attached document and return ONLY valid JSON matching this exact schema (no markdown fences, no commentary):\n\n{\n  \"document_type\": \"Short uppercase normalized code in Romanian without diacritics or spaces. Use one of: RCA, CASCO, ITP, ROVINIETA, CMR, COMANDA_TRANSPORT, FACTURA, CONTRACT, PERMIS, CERTIFICAT, or a 1-2 word uppercase code without diacritics.\",\n  \"entity_id\": \"Primary subject identifier sanitized for filenames (uppercase, no spaces, no diacritics, use hyphens or underscores). For vehicle documents, extract the license plate without spaces (e.g., TM12XYZ). For invoices/contracts/transport orders, extract the client, supplier, or route code (e.g., DEDEMAN). If none exists, use NECUNOSCUT.\",\n  \"issuer\": \"Name of the issuing company, insurer, supplier, or authority.\",\n  \"document_number\": \"Unique serial, policy, invoice, or contract number. If none exists, generate a short deterministic ID from issuer and date.\",\n  \"issue_date\": \"YYYY-MM-DD format, or null if not present.\",\n  \"expiration_date\": \"YYYY-MM-DD format for expiration date, validity end date, or payment due date (scadență). Return null if the document does not expire.\",\n  \"total_amount\": 0,\n  \"currency\": \"3-letter currency code (RON, EUR, USD) or null.\",\n  \"short_summary\": \"O singură propoziție clară în limba română care descrie documentul, entitatea/vehiculul și obligația principală.\",\n  \"confidence\": \"HIGH or LOW. Set to LOW if the image/scan is blurry, cut off, heavily skewed, low-resolution, or if any critical field (especially expiration_date, entity_id, or document_number) cannot be read with certainty.\",\n  \"review_reason\": \"Dacă confidence este LOW, scrie o propoziție scurtă în limba română care explică exact ce câmp nu este lizibil (ex: 'Data expirării este tăiată în fotografie'). Dacă confidence este HIGH, returnează null.\"\n}\n\nCRITICAL ANTI-HALLUCINATION RULES:\n- Never guess, infer, or invent dates, license plates, or serial numbers from an unreadable or blurry scan.\n- If a date or identifier is obscured, return null for that field and set \"confidence\": \"LOW\".",
         "inputType": "binary",
         "options": {}
       },
@@ -32,7 +32,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const results = [];\n\nfor (const item of $input.all()) {\n  // extract raw string from Gemini's output structure\n  let raw = item.json.text\n    ?? item.json.content?.parts?.[0]?.text\n    ?? item.json;\n\n  // if raw is a string, clean markdown fences and parse\n  let parsed = raw;\n  while (typeof parsed === 'string') {\n    const cleaned = parsed.replace(/```json|```/gi, '').trim();\n    parsed = JSON.parse(cleaned);\n  }\n\n  // sanitize extracted fields for safe Google Drive filenames\n  const datePart = (parsed.expiration_date || parsed.issue_date || new Date().toISOString().slice(0, 10))\n    .replace(/[^0-9-]/g, '');\n  const typePart = (parsed.document_type || 'DOC')\n    .toUpperCase()\n    .replace(/[^A-Z0-9_-]/g, '');\n  const entityPart = (parsed.entity_id || 'NECUNOSCUT')\n    .toUpperCase()\n    .replace(/\\s+/g, '')\n    .replace(/[^A-Z0-9_-]/g, '');\n\n  // build standardized filename (YYYY-MM-DD_TipDoc_Entitate.pdf)\n  const newFilename = `${datePart}_${typePart}_${entityPart}.pdf`;\n\n  // return structured fields ready for Drive rename, Sheets upsert, or alerts\n  results.push({\n    json: {\n      ...parsed,\n      original_file_id: $('Loop Over Items').last().json.id,\n      new_filename: newFilename,\n      processed_at: new Date().toISOString()\n    }\n  });\n}\n\nreturn results;"
+        "jsCode": "// deterministic guardrails\nconst EXPIRING_TYPES = new Set([\n  'RCA',\n  'CASCO',\n  'ITP',\n  'ROVINIETA',\n  'PERMIS',\n  'CERTIFICAT'\n]);\n\n// deterministic guardrails\nconst ISO_DATE_RE = /^\\d{4}-\\d{2}-\\d{2}$/;\nconst results = [];\n\nfor (const item of $input.all()) {\n  // extract raw string from Gemini's output structure\n  let raw = item.json.text\n    ?? item.json.content?.parts?.[0]?.text\n    ?? item.json;\n\n  // if raw is a string, clean markdown fences and parse\n  let parsed = raw;\n  while (typeof parsed === 'string') {\n    const cleaned = parsed.replace(/```json|```/gi, '').trim();\n    parsed = JSON.parse(cleaned);\n  }\n\n  // normalize document_type and entity_id\n  const typePart = (parsed.document_type || 'DOC')\n    .toUpperCase()\n    .replace(/[^A-Z0-9_-]/g, '');\n  const entityPart = (parsed.entity_id || 'NECUNOSCUT')\n    .toUpperCase()\n    .replace(/\\s+/g, '')\n    .replace(/[^A-Z0-9_-]/g, '');\n\n  // evaluate scan confidence and required fields\n  const hasValidExpDate = ISO_DATE_RE.test(String(parsed.expiration_date || '').trim()); // check if exp date has correct YYYY-MM-DD format\n  const llmLowConfidence = String(parsed.confidence || '').toUpperCase().trim() === 'LOW';\n  const missingRequiredExpiry = EXPIRING_TYPES.has(typePart) && !hasValidExpDate; // only specific types of documents have exp date, for CMR for example no exp date is normal\n  const missingEntity = entityPart === '' || entityPart === 'NECUNOSCUT';\n\n  const needsManualReview = llmLowConfidence || missingRequiredExpiry || missingEntity; // mark for human review if low confidence or no required exp date or unknown entity\n  const status = needsManualReview ? 'VERIFICARE MANUALĂ' : 'ACTIV';\n\n  let reviewReason = parsed.review_reason || '';\n  if (needsManualReview && !reviewReason) {\n    if (missingRequiredExpiry) reviewReason = 'Data expirării lipsește sau este ilizibilă.';\n    else if (missingEntity) reviewReason = 'Identificatorul entității (nr. înmatriculare / client) nu a putut fi citit.';\n    else reviewReason = 'Calitate slabă a scanării / încredere scăzută la extragere.';\n  }\n\n  // sanitize extracted fields for safe Google Drive filenames\n  const datePart = (hasValidExpDate ? parsed.expiration_date : (parsed.issue_date || new Date().toISOString().slice(0, 10)))\n    .replace(/[^0-9-]/g, '');\n  const prefix = needsManualReview ? 'VERIFICARE_' : '';\n  const newFilename = `${prefix}${datePart}_${typePart}_${entityPart}.pdf`;\n\n  // return structured fields ready for Drive rename, Sheets upsert, or alerts\n  results.push({\n    json: {\n      ...parsed,\n      document_type: typePart,\n      entity_id: entityPart,\n      expiration_date: hasValidExpDate ? parsed.expiration_date : null,\n      status,\n      needs_manual_review: needsManualReview,\n      review_reason: reviewReason,\n      original_file_id: $('Loop Over Items').last().json.id,\n      new_filename: newFilename,\n      processed_at: new Date().toISOString()\n    }\n  });\n}\n\nreturn results;"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -67,7 +67,7 @@
       "typeVersion": 1,
       "position": [
         -672,
-        144
+        224
       ],
       "id": "e13fe329-daa5-4126-ba3b-da2d7b50c26f",
       "name": "Google Drive Trigger",
@@ -311,21 +311,22 @@
         "columns": {
           "mappingMode": "defineBelow",
           "value": {
-            "archived_at": "={{ $('Code in JavaScript1').first().item.json.old_row.archived_at }}",
-            "document_type": "={{ $('Code in JavaScript1').first().item.json.old_row.document_type }}",
-            "entity_id": "={{ $('Code in JavaScript1').first().item.json.old_row.entity_id }}",
-            "issuer": "={{ $('Code in JavaScript1').first().item.json.old_row.issuer }}",
-            "document_number": "={{ $('Code in JavaScript1').first().item.json.old_row.document_number }}",
-            "issue_date": "={{ $('Code in JavaScript1').first().item.json.old_row.issue_date }}",
-            "expiration_date": "={{ $('Code in JavaScript1').first().item.json.old_row.expiration_date }}",
-            "total_amount": "={{ $('Code in JavaScript1').first().item.json.old_row.total_amount }}",
-            "currency": "={{ $('Code in JavaScript1').first().item.json.old_row.currency }}",
-            "short_summary": "={{ $('Code in JavaScript1').first().item.json.old_row.short_summary }}",
-            "days_until_expiration": "={{ $('Code in JavaScript1').first().item.json.old_row.days_until_expiration }}",
-            "processed_at": "={{ $('Code in JavaScript1').first().item.json.old_row.processed_at }}",
-            "alert_30_days_sent": "={{ $('Code in JavaScript1').first().item.json.old_row.alert_30_days_sent }}",
-            "alert_0_days_sent": "={{ $('Code in JavaScript1').first().item.json.old_row.alert_0_days_sent }}",
-            "drive_link": "={{ $('Code in JavaScript1').first().item.json.old_row.drive_link }}"
+            "archived_at": "={{ $('If').item.json.old_row.archived_at }}",
+            "document_type": "={{ $('If').item.json.old_row.document_type }}",
+            "entity_id": "={{ $('If').item.json.old_row.entity_id }}",
+            "issuer": "={{ $('If').item.json.old_row.issuer }}",
+            "document_number": "={{ $('If').item.json.old_row.document_number }}",
+            "issue_date": "={{ $('If').item.json.old_row.issue_date }}",
+            "expiration_date": "={{ $('If').item.json.old_row.expiration_date }}",
+            "total_amount": "={{ $('If').item.json.old_row.total_amount }}",
+            "currency": "={{ $('If').item.json.old_row.currency }}",
+            "short_summary": "={{ $('If').item.json.old_row.short_summary }}",
+            "days_until_expiration": "={{ $json.old_row.days_until_expiration }}",
+            "processed_at": "={{ $('If').item.json.old_row.processed_at }}",
+            "alert_30_days_sent": "={{ $('If').item.json.old_row.alert_30_days_sent }}",
+            "alert_0_days_sent": "={{ $('If').item.json.old_row.alert_0_days_sent }}",
+            "drive_link": "={{ $('If').item.json.old_row.drive_link }}",
+            "status": "={{ $json.old_row.status }}"
           },
           "matchingColumns": [],
           "schema": [
@@ -336,7 +337,8 @@
               "defaultMatch": false,
               "display": true,
               "type": "string",
-              "canBeUsedToMatch": true
+              "canBeUsedToMatch": true,
+              "removed": false
             },
             {
               "id": "document_type",
@@ -345,7 +347,8 @@
               "defaultMatch": false,
               "display": true,
               "type": "string",
-              "canBeUsedToMatch": true
+              "canBeUsedToMatch": true,
+              "removed": false
             },
             {
               "id": "entity_id",
@@ -354,7 +357,8 @@
               "defaultMatch": false,
               "display": true,
               "type": "string",
-              "canBeUsedToMatch": true
+              "canBeUsedToMatch": true,
+              "removed": false
             },
             {
               "id": "issuer",
@@ -363,7 +367,8 @@
               "defaultMatch": false,
               "display": true,
               "type": "string",
-              "canBeUsedToMatch": true
+              "canBeUsedToMatch": true,
+              "removed": false
             },
             {
               "id": "document_number",
@@ -372,7 +377,8 @@
               "defaultMatch": false,
               "display": true,
               "type": "string",
-              "canBeUsedToMatch": true
+              "canBeUsedToMatch": true,
+              "removed": false
             },
             {
               "id": "issue_date",
@@ -381,7 +387,8 @@
               "defaultMatch": false,
               "display": true,
               "type": "string",
-              "canBeUsedToMatch": true
+              "canBeUsedToMatch": true,
+              "removed": false
             },
             {
               "id": "expiration_date",
@@ -390,7 +397,8 @@
               "defaultMatch": false,
               "display": true,
               "type": "string",
-              "canBeUsedToMatch": true
+              "canBeUsedToMatch": true,
+              "removed": false
             },
             {
               "id": "total_amount",
@@ -399,7 +407,8 @@
               "defaultMatch": false,
               "display": true,
               "type": "string",
-              "canBeUsedToMatch": true
+              "canBeUsedToMatch": true,
+              "removed": false
             },
             {
               "id": "currency",
@@ -408,7 +417,8 @@
               "defaultMatch": false,
               "display": true,
               "type": "string",
-              "canBeUsedToMatch": true
+              "canBeUsedToMatch": true,
+              "removed": false
             },
             {
               "id": "short_summary",
@@ -417,7 +427,8 @@
               "defaultMatch": false,
               "display": true,
               "type": "string",
-              "canBeUsedToMatch": true
+              "canBeUsedToMatch": true,
+              "removed": false
             },
             {
               "id": "days_until_expiration",
@@ -426,7 +437,8 @@
               "defaultMatch": false,
               "display": true,
               "type": "string",
-              "canBeUsedToMatch": true
+              "canBeUsedToMatch": true,
+              "removed": false
             },
             {
               "id": "processed_at",
@@ -435,7 +447,8 @@
               "defaultMatch": false,
               "display": true,
               "type": "string",
-              "canBeUsedToMatch": true
+              "canBeUsedToMatch": true,
+              "removed": false
             },
             {
               "id": "alert_30_days_sent",
@@ -444,7 +457,8 @@
               "defaultMatch": false,
               "display": true,
               "type": "string",
-              "canBeUsedToMatch": true
+              "canBeUsedToMatch": true,
+              "removed": false
             },
             {
               "id": "alert_0_days_sent",
@@ -453,7 +467,8 @@
               "defaultMatch": false,
               "display": true,
               "type": "string",
-              "canBeUsedToMatch": true
+              "canBeUsedToMatch": true,
+              "removed": false
             },
             {
               "id": "drive_link",
@@ -462,7 +477,18 @@
               "defaultMatch": false,
               "display": true,
               "type": "string",
-              "canBeUsedToMatch": true
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
             }
           ],
           "attemptToConvertTypes": false,
@@ -506,21 +532,20 @@
           "mappingMode": "defineBelow",
           "value": {
             "row_number": "={{ $('If').item.json.target_row_number }}",
-            "document_type": "={{ $('If').item.json.old_row.document_type }}",
-            "entity_id": "={{ $('If').item.json.old_row.entity_id }}",
-            "issuer": "={{ $('If').item.json.old_row.issuer }}",
-            "document_number": "={{ $('If').item.json.old_row.document_number }}",
-            "issue_date": "={{ $('If').item.json.old_row.issue_date }}",
-            "expiration_date": "={{ $('If').item.json.old_row.expiration_date }}",
-            "total_amount": "={{ $('If').item.json.old_row.total_amount }}",
-            "currency": "={{ $('If').item.json.old_row.currency }}",
-            "short_summary": "={{ $('If').item.json.old_row.short_summary }}",
-            "processed_at": "={{ $('If').item.json.old_row.processed_at }}",
-            "alert_30_days_sent": "={{ $('If').item.json.old_row.alert_30_days_sent }}",
-            "alert_0_days_sent": "={{ $('If').item.json.old_row.alert_0_days_sent }}",
-            "drive_link": "={{ $('If').item.json.old_row.drive_link }}",
-            "original_file_id": "={{ $('If').item.json.old_row.original_file_id }}",
-            "new_filename": "={{ $('If').item.json.old_row.new_filename }}"
+            "document_type": "={{ $('If').item.json.new_row.document_type }}",
+            "entity_id": "={{ $('If').item.json.new_row.entity_id }}",
+            "issuer": "={{ $('If').item.json.new_row.issuer }}",
+            "document_number": "={{ $('If').item.json.new_row.document_number }}",
+            "issue_date": "={{ $('If').item.json.new_row.issue_date }}",
+            "expiration_date": "={{ $('If').item.json.new_row.expiration_date }}",
+            "total_amount": "={{ $('If').item.json.new_row.total_amount }}",
+            "currency": "={{ $('If').item.json.new_row.currency }}",
+            "short_summary": "={{ $('If').item.json.new_row.short_summary }}",
+            "processed_at": "={{ $('If').item.json.new_row.processed_at }}",
+            "alert_30_days_sent": "={{ $('If').item.json.new_row.alert_30_days_sent }}",
+            "alert_0_days_sent": "={{ $('If').item.json.new_row.alert_0_days_sent }}",
+            "drive_link": "={{ $('If').item.json.new_row.drive_link }}",
+            "status": "={{ $('If').item.json.new_row.status }}"
           },
           "matchingColumns": [
             "row_number"
@@ -533,7 +558,8 @@
               "defaultMatch": false,
               "display": true,
               "type": "string",
-              "canBeUsedToMatch": true
+              "canBeUsedToMatch": true,
+              "removed": false
             },
             {
               "id": "entity_id",
@@ -542,7 +568,8 @@
               "defaultMatch": false,
               "display": true,
               "type": "string",
-              "canBeUsedToMatch": true
+              "canBeUsedToMatch": true,
+              "removed": false
             },
             {
               "id": "issuer",
@@ -551,7 +578,8 @@
               "defaultMatch": false,
               "display": true,
               "type": "string",
-              "canBeUsedToMatch": true
+              "canBeUsedToMatch": true,
+              "removed": false
             },
             {
               "id": "document_number",
@@ -560,7 +588,8 @@
               "defaultMatch": false,
               "display": true,
               "type": "string",
-              "canBeUsedToMatch": true
+              "canBeUsedToMatch": true,
+              "removed": false
             },
             {
               "id": "issue_date",
@@ -569,7 +598,8 @@
               "defaultMatch": false,
               "display": true,
               "type": "string",
-              "canBeUsedToMatch": true
+              "canBeUsedToMatch": true,
+              "removed": false
             },
             {
               "id": "expiration_date",
@@ -578,7 +608,8 @@
               "defaultMatch": false,
               "display": true,
               "type": "string",
-              "canBeUsedToMatch": true
+              "canBeUsedToMatch": true,
+              "removed": false
             },
             {
               "id": "total_amount",
@@ -587,7 +618,8 @@
               "defaultMatch": false,
               "display": true,
               "type": "string",
-              "canBeUsedToMatch": true
+              "canBeUsedToMatch": true,
+              "removed": false
             },
             {
               "id": "currency",
@@ -596,7 +628,8 @@
               "defaultMatch": false,
               "display": true,
               "type": "string",
-              "canBeUsedToMatch": true
+              "canBeUsedToMatch": true,
+              "removed": false
             },
             {
               "id": "short_summary",
@@ -605,7 +638,8 @@
               "defaultMatch": false,
               "display": true,
               "type": "string",
-              "canBeUsedToMatch": true
+              "canBeUsedToMatch": true,
+              "removed": false
             },
             {
               "id": "days_until_expiration",
@@ -624,7 +658,8 @@
               "defaultMatch": false,
               "display": true,
               "type": "string",
-              "canBeUsedToMatch": true
+              "canBeUsedToMatch": true,
+              "removed": false
             },
             {
               "id": "alert_30_days_sent",
@@ -633,7 +668,8 @@
               "defaultMatch": false,
               "display": true,
               "type": "string",
-              "canBeUsedToMatch": true
+              "canBeUsedToMatch": true,
+              "removed": false
             },
             {
               "id": "alert_0_days_sent",
@@ -642,7 +678,8 @@
               "defaultMatch": false,
               "display": true,
               "type": "string",
-              "canBeUsedToMatch": true
+              "canBeUsedToMatch": true,
+              "removed": false
             },
             {
               "id": "drive_link",
@@ -651,7 +688,18 @@
               "defaultMatch": false,
               "display": true,
               "type": "string",
-              "canBeUsedToMatch": true
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
             },
             {
               "id": "original_file_id",
@@ -660,7 +708,8 @@
               "defaultMatch": false,
               "display": true,
               "type": "string",
-              "canBeUsedToMatch": true
+              "canBeUsedToMatch": true,
+              "removed": true
             },
             {
               "id": "new_filename",
@@ -669,7 +718,8 @@
               "defaultMatch": false,
               "display": true,
               "type": "string",
-              "canBeUsedToMatch": true
+              "canBeUsedToMatch": true,
+              "removed": true
             },
             {
               "id": "row_number",
@@ -733,7 +783,8 @@
             "currency": "={{ $json.new_row.currency }}",
             "short_summary": "={{ $json.new_row.short_summary }}",
             "processed_at": "={{ $json.new_row.processed_at }}",
-            "drive_link": "={{ $json.new_row.drive_link }}"
+            "drive_link": "={{ $json.new_row.drive_link }}",
+            "status": "={{ $json.new_row.status }}"
           },
           "matchingColumns": [
             "document_number"
@@ -880,6 +931,16 @@
               "removed": false
             },
             {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
               "id": "original_file_id",
               "displayName": "original_file_id",
               "required": false,
@@ -930,7 +991,7 @@
       "typeVersion": 3,
       "position": [
         -448,
-        144
+        224
       ],
       "id": "2fc6587c-0b10-458e-a302-bee0e5b846de",
       "name": "Loop Over Items"
@@ -943,11 +1004,68 @@
       "typeVersion": 1.2,
       "position": [
         2016,
-        224
+        144
       ],
       "id": "485e9bb3-7117-4149-bf17-1a8273077892",
       "name": "Wait1",
       "webhookId": "19046159-6d09-48a8-908e-c2f7fdc8a62a"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "11e13aa8-9a8a-4aef-9d5e-81662dc86b57",
+              "leftValue": "={{ $('Code in JavaScript').item.json.needs_manual_review }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        2240,
+        224
+      ],
+      "id": "6012de3c-62be-45ea-9ed1-6d8e9725a8b8",
+      "name": "If1"
+    },
+    {
+      "parameters": {
+        "sendTo": "andreimihai.pleian@gmail.com",
+        "subject": "=[VERIFICARE MANUALĂ NECESARĂ}] {{ $('Code in JavaScript').first().json.document_type }} — {{ $('Code in JavaScript').first().json.entity_id }}",
+        "emailType": "text",
+        "message": "=Un document încărcat necesită verificare manuală deoarece nu a putut fi citit complet automat.\n\n• Tip document: {{ $('Code in JavaScript').first().json.document_type }}\n• Entitate: {{ $('Code in JavaScript').first().json.entity_id }}\n• Motiv: {{ $('Code in JavaScript').first().json.review_reason }}\n• Fișier redenumit: {{ $('Code in JavaScript').first().json.new_filename }}\n• Link Google Drive: {{ $('Code in JavaScript1').first().json.new_row.drive_link }}\n\nTe rugăm să verifici documentul și să completezi datele lipsă în Google Sheets (schimbând statusul din VERIFICARE MANUALĂ în ACTIV).",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        2464,
+        288
+      ],
+      "id": "f78db8b5-620b-4dca-921c-651715970abc",
+      "name": "Send a message",
+      "webhookId": "ee55db14-2c88-41de-b86d-a0a01a3244b1",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "7dZXbaEjJGTchp7R",
+          "name": "Gmail account 2"
+        }
+      }
     }
   ],
   "pinData": {},
@@ -1129,6 +1247,24 @@
       "main": [
         [
           {
+            "node": "If1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If1": {
+      "main": [
+        [
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
             "node": "Loop Over Items",
             "type": "main",
             "index": 0
@@ -1136,22 +1272,11 @@
         ]
       ]
     },
-    "Update file": {
+    "Send a message": {
       "main": [
         [
           {
-            "node": "Move file",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Move file": {
-      "main": [
-        [
-          {
-            "node": "Append or update row in sheet",
+            "node": "Loop Over Items",
             "type": "main",
             "index": 0
           }
@@ -1164,7 +1289,7 @@
     "executionOrder": "v1",
     "binaryMode": "separate"
   },
-  "versionId": "9b8aacf3-8d3c-40cc-8cce-e273c7d59bde",
+  "versionId": "d4f25cbe-b623-4f4a-9a23-020a827a7089",
   "meta": {
     "templateCredsSetupCompleted": true,
     "instanceId": "780c139581b34fd35838fcd333b7c1a0b6a444ef49fa22cb8437df60259dd428"

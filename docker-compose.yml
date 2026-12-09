@@ -12,11 +12,53 @@
       - WEBHOOK_URL=http://localhost:5678/
       - GENERIC_TIMEZONE=Europe/Bucharest
       - N8N_RESTRICT_FILE_ACCESS_TO=/files
+      - N8N_RUNNERS_TASK_TIMEOUT=300
+      - NODE_FUNCTION_ALLOW_EXTERNAL=jszip
+      - EXECUTIONS_TIMEOUT_MAX=3600
     volumes:
       - n8n_data:/home/node/.n8n
       - ./input_docs:/files/input
       - ./output_data:/files/output
+    depends_on:
+      - ollama
+
+  ollama:
+    image: ollama/ollama:latest
+    container_name: ollama
+    restart: unless-stopped
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+    # Decomenteaza liniile de mai jos DOAR daca ai placa video NVIDIA:
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: 1
+    #           capabilities: [gpu]
+
+  gotenberg:
+    image: gotenberg/gotenberg:8
+    container_name: gotenberg
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+
+  # Adauga serviciul in acelasi docker-compose cu n8n / ollama (aceeasi retea).
+  # Volumul /files trebuie sa fie acelasi ca la n8n (doar pentru raportul optional).
+  anonymizer:
+    build: ./anonymizer
+    container_name: anonymizer
+    restart: unless-stopped
+    environment:
+      ANON_SALT: "eiuhfisuefiusehfiousehgfoiuseogisrhgiuhsriughsjeiugfh9r2h983rth2938htr2938ht2o3htr923htr923h" # face fake-urile ne-reversibile
+      REPORT_DIR: /files/report # raport QA (contine ORIGINALELE - nu-l partaja)
+    volumes:
+      - ./files:/files
 
 volumes:
   n8n_data:
     external: true
+  ollama_data:

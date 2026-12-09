@@ -1,0 +1,6 @@
+fastapi
+uvicorn
+python-multipart
+faker
+lxml
+pymupdf

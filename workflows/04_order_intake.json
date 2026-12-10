@@ -1,0 +1,529 @@
+{
+  "name": "04_order_intake",
+  "nodes": [
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "triggerOn": "specificFolder",
+        "folderToWatch": {
+          "__rl": true,
+          "value": "10WZWaWkG93lKGUv0RlqJt-FmPzo9tLty",
+          "mode": "list",
+          "cachedResultName": "Comenzi_Inbox",
+          "cachedResultUrl": "https://drive.google.com/drive/folders/10WZWaWkG93lKGUv0RlqJt-FmPzo9tLty"
+        },
+        "event": "fileCreated",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleDriveTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        240
+      ],
+      "id": "6ddd7cee-631d-4917-aa12-627e26e17eb3",
+      "name": "Order file created",
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "4JUPLXASMbVI2rgz",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        448,
+        144
+      ],
+      "id": "3cfb09d4-42e2-4dff-88ae-c8fb999b74f0",
+      "name": "Loop orders"
+    },
+    {
+      "parameters": {
+        "operation": "download",
+        "fileId": {
+          "__rl": true,
+          "value": "={{ $json.id }}",
+          "mode": "id"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        672,
+        80
+      ],
+      "id": "74d40a32-8f00-449d-aaaf-bcd7a04f1905",
+      "name": "Download order file",
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "4JUPLXASMbVI2rgz",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1344,
+        144
+      ],
+      "id": "ca87dc50-6c26-4d8a-92f2-c295f0e72b6f",
+      "name": "PDF ready"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://gotenberg:3000/forms/libreoffice/convert",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "parameterType": "formBinaryData",
+              "name": "files",
+              "inputDataFieldName": "data"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1120,
+        0
+      ],
+      "id": "00bc75c6-e273-4567-b4a9-0b72815c3c94",
+      "name": "DOCX to PDF (Gotenberg)"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "e163d2ad-7d85-4b7b-a338-16d5dd48ffb2",
+              "leftValue": "={{ String($binary.data.fileName || '').toLowerCase().endsWith('.docx') }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        896,
+        80
+      ],
+      "id": "2a265933-8ffd-4fb9-8046-39cc3d4464e6",
+      "name": "Is DOCX?"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "7613c68d-d97b-4505-8d12-39870f0d560c",
+              "leftValue": "={{ ['application/pdf','application/vnd.openxmlformats-officedocument.wordprocessingml.document'].includes($json.mimeType) || /\\.(pdf|docx)$/i.test($json.name || '') }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        224,
+        240
+      ],
+      "id": "770bf952-24e5-4194-969e-8a64b7eb875f",
+      "name": "Is supported type?"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "fileId": {
+          "__rl": true,
+          "value": "={{ $json.id }}",
+          "mode": "id"
+        },
+        "newUpdatedFileName": "=RESPINS_{{ $json.name }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        448,
+        432
+      ],
+      "id": "3f0d4a05-42f3-4bdf-aa55-6cedfc28f466",
+      "name": "Rename rejected file",
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "4JUPLXASMbVI2rgz",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "move",
+        "fileId": {
+          "__rl": true,
+          "value": "={{ $json.id }}",
+          "mode": "id"
+        },
+        "driveId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "My Drive"
+        },
+        "folderId": {
+          "__rl": true,
+          "value": "1nRkWERknkMPLKPOavx98olmpomVw1s9n",
+          "mode": "list",
+          "cachedResultName": "Comenzi_Arhiva",
+          "cachedResultUrl": "https://drive.google.com/drive/folders/1nRkWERknkMPLKPOavx98olmpomVw1s9n"
+        }
+      },
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        672,
+        432
+      ],
+      "id": "d6b54d3b-cbec-47fc-a77a-1f9d5a6d0fa4",
+      "name": "Move to archive",
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "4JUPLXASMbVI2rgz",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1GQ7uBijxILqLiWCaYvYBRgyh_2YVzz1qNuApNUvALWI",
+          "mode": "list",
+          "cachedResultName": "Comenzi_Intake",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1GQ7uBijxILqLiWCaYvYBRgyh_2YVzz1qNuApNUvALWI/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1385699140,
+          "mode": "list",
+          "cachedResultName": "Jurnal_Intake",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1GQ7uBijxILqLiWCaYvYBRgyh_2YVzz1qNuApNUvALWI/edit#gid=1385699140"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Data procesării": "={{ $now.toISO() }}",
+            "ID execuție": "={{ $execution.id }}",
+            "Nume fișier": "={{ $('Is supported type?').item.json.name }}",
+            "ID fișier": "={{ $('Is supported type?').item.json.id }}",
+            "Link original": "=\thttps://drive.google.com/file/d/{{ $('Is supported type?').item.json.id }}/view",
+            "Status": "RESPINS – FORMAT",
+            "Motiv": "Sunt acceptate doar PDF și DOCX",
+            "Folder final": "Comenzi_Arhiva"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Data procesării",
+              "displayName": "Data procesării",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ID execuție",
+              "displayName": "ID execuție",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Nume fișier",
+              "displayName": "Nume fișier",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ID fișier",
+              "displayName": "ID fișier",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Link original",
+              "displayName": "Link original",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Motiv",
+              "displayName": "Motiv",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Pas eșuat",
+              "displayName": "Pas eșuat",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Link fișă",
+              "displayName": "Link fișă",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Folder final",
+              "displayName": "Folder final",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Hash fișier",
+              "displayName": "Hash fișier",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        896,
+        432
+      ],
+      "id": "c7a9af2b-510e-4ca7-b8d8-7100304600b2",
+      "name": "Append row in sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "VexwDG4jviS2Ry5S",
+          "name": "Google Sheets account 2"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Order file created": {
+      "main": [
+        [
+          {
+            "node": "Is supported type?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop orders": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Download order file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download order file": {
+      "main": [
+        [
+          {
+            "node": "Is DOCX?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PDF ready": {
+      "main": [
+        [
+          {
+            "node": "Loop orders",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "DOCX to PDF (Gotenberg)": {
+      "main": [
+        [
+          {
+            "node": "PDF ready",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is DOCX?": {
+      "main": [
+        [
+          {
+            "node": "DOCX to PDF (Gotenberg)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "PDF ready",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is supported type?": {
+      "main": [
+        [
+          {
+            "node": "Loop orders",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Rename rejected file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Rename rejected file": {
+      "main": [
+        [
+          {
+            "node": "Move to archive",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Move to archive": {
+      "main": [
+        [
+          {
+            "node": "Append row in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "1322d936-18d2-4a3c-ac8e-ed4bb75b4839",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "780c139581b34fd35838fcd333b7c1a0b6a444ef49fa22cb8437df60259dd428"
+  },
+  "nodeGroups": [],
+  "id": "UG6BJagCKj21gZb6",
+  "tags": []
+}

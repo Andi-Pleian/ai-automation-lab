@@ -1,0 +1,239 @@
+{
+  "name": "Anonimizare documente (DOCX/PDF) - local",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "e89aecda-babb-4b47-aeaf-14d12605a464",
+      "name": "When clicking 'Test workflow'",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        4864,
+        736
+      ]
+    },
+    {
+      "parameters": {
+        "fileSelector": "/files/input/*",
+        "options": {}
+      },
+      "id": "6061e6cb-8b7a-4da9-af20-41da97ba1633",
+      "name": "Citeste Fisiere Input",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        5088,
+        736
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "c-ext",
+              "leftValue": "={{ ['docx','pdf'].includes(String($binary.data.fileExtension).toLowerCase()) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "39d184fc-ade4-493b-8d43-e6fff5adfbdc",
+      "name": "Doar DOCX/PDF",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        5312,
+        736
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://anonymizer:8000/extract",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "parameterType": "formBinaryData",
+              "name": "file",
+              "inputDataFieldName": "data"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "3103e16b-9b2f-4a2d-9e3b-522373ac4c14",
+      "name": "Extrage Text (serviciu)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        5520,
+        736
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const OLLAMA_URL = 'http://ollama:11434/api/generate';\nconst MODEL = 'qwen2.5:7b';      // 3b merge, dar 7b e mult mai fiabil la nume/adrese\nconst CHUNK = 3500;               // caractere / apel, ca sa nu depasim contextul modelului\n\nconst PROMPT = 'You detect personal and company-identifying data in business documents (any language: Romanian, German, English...).\\n' +\n 'Return ONLY a JSON object with these arrays of strings, each string copied EXACTLY, character by character, as it appears in the text:\\n' +\n '{\"persons\":[], \"companies\":[], \"addresses\":[], \"places\":[]}\\n' +\n '- persons: full names of people (drivers, contacts, signatories).\\n' +\n '- companies: company / organisation names, including legal form (SRL, GmbH, Ltd...).\\n' +\n '- addresses: street + number, postal code + city (one string per line of the address).\\n' +\n '- places: named sites such as warehouses, depots, ports, ferries that identify a business.\\n' +\n 'Do NOT include: field labels, goods, weights, quantities, prices, dates, currencies, countries, emails, phone numbers, IBANs, plates (handled elsewhere). If unsure, leave it out.\\n\\nTEXT:\\n';\n\nconst MAP = { persons: 'person', companies: 'company', addresses: 'address', places: 'place' };\nconst src = $('Doar DOCX/PDF').all();\nconst items = $input.all();\nconst out = [];\n\nfor (let i = 0; i < items.length; i++) {\n  const text = items[i].json.text || '';\n  const filename = items[i].json.filename;\n\n  const chunks = []; let cur = '';\n  for (const line of text.split('\\n')) {\n    if (cur && (cur.length + line.length) > CHUNK) { chunks.push(cur); cur = ''; }\n    cur += line + '\\n';\n  }\n  if (cur.trim()) chunks.push(cur);\n\n  const entities = []; const seen = new Set(); const warnings = [];\n  for (const chunk of chunks) {\n    try {\n      const res = await this.helpers.httpRequest({\n        method: 'POST', url: OLLAMA_URL, json: true, timeout: 240000,\n        body: { model: MODEL, stream: false, format: 'json', options: { temperature: 0, num_ctx: 8192 }, prompt: PROMPT + chunk },\n      });\n      const parsed = typeof res.response === 'string' ? JSON.parse(res.response) : (res.response || {});\n      for (const [key, kind] of Object.entries(MAP)) {\n        for (const v of (Array.isArray(parsed[key]) ? parsed[key] : [])) {\n          if (typeof v !== 'string') continue;\n          const t = v.trim(); const k = kind + '|' + t.toLowerCase();\n          if (t.length < 3 || seen.has(k)) continue;\n          seen.add(k); entities.push({ value: t, kind });\n        }\n      }\n    } catch (e) { warnings.push(String(e.message || e)); }   // regex-ul din serviciu merge si fara LLM\n  }\n\n  out.push({\n    json: { filename, outName: filename.replace(/(\\.[^.]+)$/, '_DEMO$1'), entities, warnings },\n    binary: src[i].binary,\n  });\n}\nreturn out;"
+      },
+      "id": "7c2e1937-a48d-46f7-a96c-60a4a899b7f0",
+      "name": "Detecteaza entitati (Ollama)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5744,
+        736
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://anonymizer:8000/anonymize",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "parameterType": "formBinaryData",
+              "name": "file",
+              "inputDataFieldName": "data"
+            },
+            {
+              "name": "entities",
+              "value": "={{ JSON.stringify($json.entities) }}"
+            },
+            {
+              "name": "locale",
+              "value": "auto"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file"
+            }
+          }
+        }
+      },
+      "id": "55cbfee8-01bc-4c20-b6d5-b63f58b60abe",
+      "name": "Anonimizeaza (serviciu)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        5968,
+        736
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "write",
+        "fileName": "=/files/output/{{ $('Detecteaza entitati (Ollama)').item.json.outName }}",
+        "options": {}
+      },
+      "id": "bd80b42c-675b-48dd-bfdf-7ba9b3dda5a0",
+      "name": "Salveaza Document Anonimizat",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        6192,
+        736
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When clicking 'Test workflow'": {
+      "main": [
+        [
+          {
+            "node": "Citeste Fisiere Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Citeste Fisiere Input": {
+      "main": [
+        [
+          {
+            "node": "Doar DOCX/PDF",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Doar DOCX/PDF": {
+      "main": [
+        [
+          {
+            "node": "Extrage Text (serviciu)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extrage Text (serviciu)": {
+      "main": [
+        [
+          {
+            "node": "Detecteaza entitati (Ollama)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Detecteaza entitati (Ollama)": {
+      "main": [
+        [
+          {
+            "node": "Anonimizeaza (serviciu)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Anonimizeaza (serviciu)": {
+      "main": [
+        [
+          {
+            "node": "Salveaza Document Anonimizat",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "90b2e20a-2192-40d7-bfcf-b32f1a4a7a06",
+  "meta": {
+    "instanceId": "780c139581b34fd35838fcd333b7c1a0b6a444ef49fa22cb8437df60259dd428"
+  },
+  "nodeGroups": [],
+  "id": "AYt0an0TmI9rf2UY",
+  "tags": []
+}
